@@ -542,16 +542,16 @@ INT8U  OSMutexPost (OS_EVENT *pevent)
         OS_EXIT_CRITICAL();
         return (OS_ERR_NOT_MUTEX_OWNER);
     }
-    if (OSTCBCur->OSTCBPrio == cpp_prio) {                 /* Did we have to raise current task's priority? */
-    	// << Unlock >>
-		log_buf[log_write_idx].timestamp = OSTime;
-		log_buf[log_write_idx].from = cpp_prio;
-		log_buf[log_write_idx].to = prio;
-		log_buf[log_write_idx].type = LOG_EVENT_LOCK;
-		strcpy(log_buf[log_write_idx].info, "unlock");
-		strcpy(log_buf[log_write_idx].lock_name, pevent->OSEventName);
-		log_write_idx = (log_write_idx + 1) % LOG_SIZE;
+    // << Unlock >>
+	log_buf[log_write_idx].timestamp = OSTime;
+	log_buf[log_write_idx].from = OSTCBCur->OSTCBPrio;
+	log_buf[log_write_idx].to = (OSTCBCur->OSTCBPrio == cpp_prio) ? prio : OSTCBCur->OSTCBPrio;
+	log_buf[log_write_idx].type = LOG_EVENT_LOCK;
+	strcpy(log_buf[log_write_idx].info, "unlock");
+	strcpy(log_buf[log_write_idx].lock_name, pevent->OSEventName);
+	log_write_idx = (log_write_idx + 1) % LOG_SIZE;
 
+    if (OSTCBCur->OSTCBPrio == cpp_prio) {                 /* Did we have to raise current task's priority? */
         OSMutex_RdyAtPrio(OSTCBCur, prio);            /* Restore the task's original priority          */
     }
     OSTCBPrioTbl[cpp_prio] = OS_TCB_RESERVED;              /* Reserve table entry                           */
