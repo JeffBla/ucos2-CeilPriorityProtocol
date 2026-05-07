@@ -25,6 +25,7 @@
 #include <ucos_ii.h>
 #endif
 
+#include <string.h>
 #include <log_shared.h>
 
 #if OS_MUTEX_EN > 0
@@ -398,7 +399,7 @@ OS_EVENT  *OSMutexDel (OS_EVENT *pevent, INT8U opt, INT8U *perr)
 
 void  OSMutexPend (OS_EVENT *pevent, INT16U timeout, INT8U *perr)
 {
-    INT8U      pip;                                        /* Priority Inheritance Priority (PIP)      */
+    INT8U      cpp_prio;                                        /*<< CPP Priority     >>*/
     INT8U      mprio;                                      /* Mutex owner priority                     */
     BOOLEAN    rdy;                                        /* Flag indicating task was ready           */
     OS_TCB    *ptcb;
@@ -433,66 +434,36 @@ void  OSMutexPend (OS_EVENT *pevent, INT16U timeout, INT8U *perr)
     }
 /*$PAGE*/
     OS_ENTER_CRITICAL();
-    pip = (INT8U)(pevent->OSEventCnt >> 8);                /* Get PIP from mutex                       */
+    cpp_prio = (INT8U)(pevent->OSEventCnt >> 8);                /* Get CPP from mutex                       */
                                                            /* Is Mutex available?                      */
     if ((INT8U)(pevent->OSEventCnt & OS_MUTEX_KEEP_LOWER_8) == OS_MUTEX_AVAILABLE) {
-        pevent->OSEventCnt &= OS_MUTEX_KEEP_UPPER_8;       /* Yes, Acquire the resource                */
-        pevent->OSEventCnt |= OSTCBCur->OSTCBPrio;         /*      Save priority of owning task        */
-        pevent->OSEventPtr  = (void *)OSTCBCur;            /*      Point to owning task's OS_TCB       */
-        if (OSTCBCur->OSTCBPrio <= pip) {                  /*      PIP 'must' have a SMALLER prio ...  */
+
+        if (OSTCBCur->OSTCBPrio <= cpp_prio) {                  /*      CPP 'must' have a SMALLER prio ...  */
             OS_EXIT_CRITICAL();                            /*      ... than current task!              */
             *perr = OS_ERR_PIP_LOWER;
-        } else {
-            OS_EXIT_CRITICAL();
-            *perr = OS_ERR_NONE;
+            return;
         }
+
+        pevent->OSEventCnt &= OS_MUTEX_KEEP_UPPER_8;       /* Yes, Acquire the resource                */
+		pevent->OSEventCnt |= OSTCBCur->OSTCBPrio;         /*      Save priority of owning task        */
+		pevent->OSEventPtr  = (void *)OSTCBCur;            /*      Point to owning task's OS_TCB       */
+
+		// << lock >>
+		log_buf[log_write_idx].timestamp = OSTime;
+		log_buf[log_write_idx].from = OSTCBCur->OSTCBPrio;
+		log_buf[log_write_idx].to = cpp_prio;
+		log_buf[log_write_idx].type = LOG_EVENT_LOCK;
+		strcpy(log_buf[log_write_idx].info, "lock");
+		strcpy(log_buf[log_write_idx].lock_name, pevent->OSEventName);
+		log_write_idx = (log_write_idx + 1) % LOG_SIZE;
+
+        OSMutex_RdyAtPrio(OSTCBCur, cpp_prio);
+		OS_EXIT_CRITICAL();
+		*perr = OS_ERR_NONE;
+
         return;
     }
-    mprio = (INT8U)(pevent->OSEventCnt & OS_MUTEX_KEEP_LOWER_8);  /* No, Get priority of mutex owner   */
-    ptcb  = (OS_TCB *)(pevent->OSEventPtr);                       /*     Point to TCB of mutex owner   */
-    if (ptcb->OSTCBPrio > pip) {                                  /*     Need to promote prio of owner?*/
-        if (mprio > OSTCBCur->OSTCBPrio) {
-            y = ptcb->OSTCBY;
-            if ((OSRdyTbl[y] & ptcb->OSTCBBitX) != 0) {           /*     See if mutex owner is ready   */
-                OSRdyTbl[y] &= ~ptcb->OSTCBBitX;                  /*     Yes, Remove owner from Rdy ...*/
-                if (OSRdyTbl[y] == 0) {                           /*          ... list at current prio */
-                    OSRdyGrp &= ~ptcb->OSTCBBitY;
-                }
-                rdy = OS_TRUE;
-            } else {
-                pevent2 = ptcb->OSTCBEventPtr;
-                if (pevent2 != (OS_EVENT *)0) {                   /* Remove from event wait list       */
-                    if ((pevent2->OSEventTbl[ptcb->OSTCBY] &= ~ptcb->OSTCBBitX) == 0) {
-                        pevent2->OSEventGrp &= ~ptcb->OSTCBBitY;
-                    }
-                }
-                rdy = OS_FALSE;                            /* No                                       */
-            }
-            ptcb->OSTCBPrio = pip;                         /* Change owner task prio to PIP            */
-#if OS_LOWEST_PRIO <= 63
-            ptcb->OSTCBY    = (INT8U)( ptcb->OSTCBPrio >> 3);
-            ptcb->OSTCBX    = (INT8U)( ptcb->OSTCBPrio & 0x07);
-            ptcb->OSTCBBitY = (INT8U)(1 << ptcb->OSTCBY);
-            ptcb->OSTCBBitX = (INT8U)(1 << ptcb->OSTCBX);
-#else
-            ptcb->OSTCBY    = (INT8U)((ptcb->OSTCBPrio >> 4) & 0xFF);
-            ptcb->OSTCBX    = (INT8U)( ptcb->OSTCBPrio & 0x0F);
-            ptcb->OSTCBBitY = (INT16U)(1 << ptcb->OSTCBY);
-            ptcb->OSTCBBitX = (INT16U)(1 << ptcb->OSTCBX);
-#endif
-            if (rdy == OS_TRUE) {                          /* If task was ready at owner's priority ...*/
-                OSRdyGrp               |= ptcb->OSTCBBitY; /* ... make it ready at new priority.       */
-                OSRdyTbl[ptcb->OSTCBY] |= ptcb->OSTCBBitX;
-            } else {
-                pevent2 = ptcb->OSTCBEventPtr;
-                if (pevent2 != (OS_EVENT *)0) {            /* Add to event wait list                   */
-                    pevent2->OSEventGrp               |= ptcb->OSTCBBitY;
-                    pevent2->OSEventTbl[ptcb->OSTCBY] |= ptcb->OSTCBBitX;
-                }
-            }
-            OSTCBPrioTbl[pip] = ptcb;
-        }
-    }
+
     OSTCBCur->OSTCBStat     |= OS_STAT_MUTEX;         /* Mutex not available, pend current task        */
     OSTCBCur->OSTCBStatPend  = OS_STAT_PEND_OK;
     OSTCBCur->OSTCBDly       = timeout;               /* Store timeout in current task's TCB           */
@@ -577,18 +548,25 @@ INT8U  OSMutexPost (OS_EVENT *pevent)
         return (OS_ERR_NOT_MUTEX_OWNER);
     }
     if (OSTCBCur->OSTCBPrio == cpp_prio) {                 /* Did we have to raise current task's priority? */
-
+    	// << Unlock >>
+		log_buf[log_write_idx].timestamp = OSTime;
+		log_buf[log_write_idx].from = cpp_prio;
+		log_buf[log_write_idx].to = prio;
+		log_buf[log_write_idx].type = LOG_EVENT_LOCK;
+		strcpy(log_buf[log_write_idx].info, "unlock");
+		strcpy(log_buf[log_write_idx].lock_name, pevent->OSEventName);
+		log_write_idx = (log_write_idx + 1) % LOG_SIZE;
 
         OSMutex_RdyAtPrio(OSTCBCur, prio);            /* Restore the task's original priority          */
     }
-    OSTCBPrioTbl[pip] = OS_TCB_RESERVED;              /* Reserve table entry                           */
+    OSTCBPrioTbl[cpp_prio] = OS_TCB_RESERVED;              /* Reserve table entry                           */
     if (pevent->OSEventGrp != 0) {                    /* Any task waiting for the mutex?               */
                                                       /* Yes, Make HPT waiting for mutex ready         */
         prio                = OS_EventTaskRdy(pevent, (void *)0, OS_STAT_MUTEX, OS_STAT_PEND_OK);
         pevent->OSEventCnt &= OS_MUTEX_KEEP_UPPER_8;  /*      Save priority of mutex's new owner       */
         pevent->OSEventCnt |= prio;
         pevent->OSEventPtr  = OSTCBPrioTbl[prio];     /*      Link to new mutex owner's OS_TCB         */
-        if (prio <= pip) {                            /*      PIP 'must' have a SMALLER prio ...       */
+        if (prio <= cpp_prio) {                            /*      PIP 'must' have a SMALLER prio ...       */
             OS_EXIT_CRITICAL();                       /*      ... than current task!                   */
             OS_Sched();                               /*      Find highest priority task ready to run  */
             return (OS_ERR_PIP_LOWER);
@@ -697,6 +675,7 @@ static  void  OSMutex_RdyAtPrio (OS_TCB *ptcb, INT8U prio)
     if (OSRdyTbl[y] == 0) {
         OSRdyGrp &= ~ptcb->OSTCBBitY;
     }
+    OSTCBPrioTbl[ptcb->OSTCBPrio] = (OS_TCB *)0; // << prevent dual prio >>
     ptcb->OSTCBPrio         = prio;
 #if OS_LOWEST_PRIO <= 63
     ptcb->OSTCBY            = (INT8U)((prio >> (INT8U)3) & (INT8U)0x07);

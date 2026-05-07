@@ -665,8 +665,9 @@ void  OSIntExit (void)
         if (OSIntNesting == 0) {                           /* Reschedule only if all ISRs complete ... */
             if (OSLockNesting == 0) {                      /* ... and not locked.                      */
             	OS_SchedNew();
-				if (OSPrioHighRdy != OSPrioCur) {          /* No Ctx Sw if current task is highest rdy */
-					OSTCBHighRdy  = OSTCBPrioTbl[OSPrioHighRdy];
+            	OSTCBHighRdy  = OSTCBPrioTbl[OSPrioHighRdy];
+				if (OSTCBHighRdy != OSTCBCur) {          /* No Ctx Sw if current task is highest rdy */
+
 #if OS_TASK_PROFILE_EN > 0
 					OSTCBHighRdy->OSTCBCtxSwCtr++;         /* Inc. # of context switches to this task  */
 #endif

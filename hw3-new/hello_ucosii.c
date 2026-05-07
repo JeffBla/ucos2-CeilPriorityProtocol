@@ -85,9 +85,12 @@ void CreateLocks(void)
 {
 	INT8U i;
     INT8U err;
+    char name[32];
 
     for(i=0; i<N_LOCKS; i++){
     	Locks[i] = OSMutexCreate(locks_prio[i], &err);
+    	snprintf(name, sizeof(name), "R%d", i+1);
+    	OSEventNameSet(Locks[i], name, &err);
     }
 }
 
@@ -229,7 +232,14 @@ void  TaskDisp (void *data)
 						 (unsigned int)entry.from);
 					OSTimeDly(5);
 					return;
-				} else {
+				} else if(entry.type == LOG_EVENT_LOCK){
+					printf("\n%10lu %-10s %s (Prio=%u changes to=%u",
+							(unsigned long)entry.timestamp,
+							entry.info,
+							entry.lock_name,
+							(unsigned int)entry.from,
+							(unsigned int)entry.to);
+				}else {
 					printf("\n%10lu %-10s %5u %5u",
 							(unsigned long)entry.timestamp,
 							entry.info,

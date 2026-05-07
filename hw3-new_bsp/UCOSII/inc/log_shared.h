@@ -10,16 +10,20 @@
 
 #include "ucos_ii.h"
 
-#define LOG_EVENT_MISS 1
-#define LOG_EVENT_SWITCH 2
-
 #define LOG_SIZE 500
+
+typedef enum {
+	LOG_EVENT_SWITCH,
+	LOG_EVENT_MISS,
+	LOG_EVENT_LOCK,
+} LOG_TYPE;
 
 struct log_entry {
     INT32U timestamp;
     char info[32];
+    char lock_name[32];
     int from;
-    int type;
+    LOG_TYPE type;
     int to;
 };
 

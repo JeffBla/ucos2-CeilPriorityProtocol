@@ -32,17 +32,17 @@ TASK_ACTION T1_S1[] = {
 	{ACT_RUN,    0, 2},
 	{ACT_LOCK,   0, 0},  /* lock R1 */
 	{ACT_RUN,    0, 2},
-	{ACT_UNLOCK, 0, 0},  /* unlock R1 */
 	{ACT_LOCK,   1, 0},  /* lock R2 */
 	{ACT_RUN,    0, 2},
 	{ACT_UNLOCK, 1, 0},  /* unlock R2 */
+	{ACT_UNLOCK, 0, 0},  /* unlock R1 */
 	{ACT_END,    0, 0}
 };
 
 TASK_ACTION T2_S1[] = {
 	{ACT_RUN,    0, 2},
 	{ACT_LOCK,   1, 0},  /* lock R2 */
-	{ACT_RUN,    0, 2},
+	{ACT_RUN,    0, 4},
 	{ACT_UNLOCK, 1, 0},
 	{ACT_END,    0, 0}
 };
@@ -70,7 +70,7 @@ TASK_ACTION T1_S2[] = {
 TASK_ACTION T2_S2[] = {
     {ACT_RUN,    0, 2},
     {ACT_LOCK,   0, 0},  /* lock R1 */
-    {ACT_RUN,    0, 3},
+    {ACT_RUN,    0, 6},
     {ACT_LOCK,   1, 0},  /* lock R2 */
     {ACT_RUN,    0, 2},
     {ACT_UNLOCK, 1, 0},
