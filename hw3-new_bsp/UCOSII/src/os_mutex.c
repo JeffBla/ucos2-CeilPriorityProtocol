@@ -437,13 +437,6 @@ void  OSMutexPend (OS_EVENT *pevent, INT16U timeout, INT8U *perr)
     cpp_prio = (INT8U)(pevent->OSEventCnt >> 8);                /* Get CPP from mutex                       */
                                                            /* Is Mutex available?                      */
     if ((INT8U)(pevent->OSEventCnt & OS_MUTEX_KEEP_LOWER_8) == OS_MUTEX_AVAILABLE) {
-
-        if (OSTCBCur->OSTCBPrio <= cpp_prio) {                  /*      CPP 'must' have a SMALLER prio ...  */
-            OS_EXIT_CRITICAL();                            /*      ... than current task!              */
-            *perr = OS_ERR_PIP_LOWER;
-            return;
-        }
-
         pevent->OSEventCnt &= OS_MUTEX_KEEP_UPPER_8;       /* Yes, Acquire the resource                */
 		pevent->OSEventCnt |= OSTCBCur->OSTCBPrio;         /*      Save priority of owning task        */
 		pevent->OSEventPtr  = (void *)OSTCBCur;            /*      Point to owning task's OS_TCB       */
@@ -451,13 +444,15 @@ void  OSMutexPend (OS_EVENT *pevent, INT16U timeout, INT8U *perr)
 		// << lock >>
 		log_buf[log_write_idx].timestamp = OSTime;
 		log_buf[log_write_idx].from = OSTCBCur->OSTCBPrio;
-		log_buf[log_write_idx].to = cpp_prio;
+		log_buf[log_write_idx].to = (OSTCBCur->OSTCBPrio > cpp_prio) ? cpp_prio : OSTCBCur->OSTCBPrio;
 		log_buf[log_write_idx].type = LOG_EVENT_LOCK;
 		strcpy(log_buf[log_write_idx].info, "lock");
 		strcpy(log_buf[log_write_idx].lock_name, pevent->OSEventName);
 		log_write_idx = (log_write_idx + 1) % LOG_SIZE;
 
-        OSMutex_RdyAtPrio(OSTCBCur, cpp_prio);
+        if (OSTCBCur->OSTCBPrio > cpp_prio) {
+            OSMutex_RdyAtPrio(OSTCBCur, cpp_prio);
+        }
 		OS_EXIT_CRITICAL();
 		*perr = OS_ERR_NONE;
 
