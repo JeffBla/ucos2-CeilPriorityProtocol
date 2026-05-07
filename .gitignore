@@ -1,0 +1,23 @@
+# Nios II build output directories
+/hw3-new/obj/
+/hw3-new_bsp/obj/
+
+# Compiler and dependency outputs
+*.o
+*.d
+
+# Generated application outputs
+/hw3-new/*.elf
+/hw3-new/*.map
+/hw3-new/*.objdump
+
+# Generated BSP library
+/hw3-new_bsp/*.a
+
+# Local editor and OS files
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
